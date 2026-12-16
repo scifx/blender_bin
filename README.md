@@ -29,7 +29,7 @@ cd blender_bin
 ./setup.sh --gui-smoke
 ```
 
-此路径面向 Debian 12 amd64，要求宿主机已有 `dpkg-deb`、`python3` 和 `timeout` 命令。脚本会校验 `vendor/debian12-gui-amd64/` 的 SHA-256，将 73 个 Debian 12 amd64 Xvfb/Mesa 包解到忽略目录 `.blender-gui-runtime/`（约 230 MB 解压空间），不安装到 `/usr`，不需要 root、APT 或额外下载。随后它会：
+此路径面向 Debian 12 amd64，要求宿主机已有 `dpkg-deb`、`python3` 和 `timeout` 命令。脚本会校验 `vendor/debian12-gui-amd64/` 的 SHA-256，将 73 个 Debian 12 amd64 Xvfb/Mesa 包解到忽略目录 `.blender-gui-runtime/`（约 230 MB 解压空间），不安装到 `/usr`，不需要 root、APT 或额外下载。Debian Xvfb 硬编码调用系统路径 `/usr/bin/xkbcomp` 和 `/usr/share/X11/xkb`；setup 会复制 Xvfb 并只替换该副本中的等长路径字符串，让它使用本地解出的编译器与键盘映射，不依赖系统目录或 `LD_PRELOAD`。随后它会：
 
 1. 若当前没有 `$DISPLAY`，用 Xvfb 创建 1600×1000×24 的虚拟显示；若已有 `$DISPLAY`，使用当前显示；
 2. 以非后台模式启动 Blender，运行事件循环 GUI 检查并自动退出；
