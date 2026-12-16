@@ -39,14 +39,14 @@ The default setup intentionally does not access APT. For a real-window and softw
 ./setup.sh --gui-smoke
 ```
 
-This verifies and extracts the checksum-pinned Debian 12 amd64 Xvfb/Mesa closure from `vendor/debian12-gui-amd64/` to ignored `.blender-gui-runtime/`; no APT, root, or download is needed. The GUI test uses Xvfb when `$DISPLAY` is unset. `./setup.sh --install-apt` remains an alternative for installing the OS packages in `requirements-apt.txt` and requires a reachable APT source plus sudo/root. `./setup.sh --skip-deps` is an alias for the default headless no-APT path.
+This verifies and extracts the checksum-pinned Debian 12 amd64 Xvfb/Mesa closure from `vendor/debian12-gui-amd64/` to ignored `.blender-gui-runtime/`; no APT, root, or download is needed. The GUI test uses the bundled Xvfb when `$DISPLAY` is unset. Debian Xvfb hardcodes system paths for `xkbcomp` and XKB data; setup patches a private executable copy to use the vendored compiler and keymap instead of requiring `/usr` access. See `vendor/debian12-gui-amd64/README.md` for details. `./setup.sh --install-apt` requires a reachable APT source plus sudo/root. `./setup.sh --skip-deps` is an alias for the default headless no-APT path.
 
 ## Do not
 
 - Do not use `blender`'s raw executable path unless you have separately arranged its loader path; use `./run-blender.sh`.
 - Do not assume `pip install bpy` or a Conda package replaces the native runtime libraries. PyPI `bpy` is a Python module, not the standalone executable, and retains system-library requirements.
 - Do not commit `.blender/`, `.blender-runtime/`, `.blender-gui-runtime/`, temporary renders, or reconstructed tarballs. They are generated and ignored.
-- Do not silently replace the Debian `.deb` files. If changing them, update `vendor/debian12-amd64/SHA256SUMS`, verify hashes against Debian's Bookworm package pages, and rerun a clean setup plus the CPU Cycles smoke test.
+- Do not silently replace the Debian `.deb` files. If changing them, update the corresponding `SHA256SUMS`, verify package provenance, and rerun a clean `./setup.sh` plus `./setup.sh --gui-smoke`.
 
 ## When updating Blender
 

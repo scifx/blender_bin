@@ -8,11 +8,13 @@ compressed. `SHA256SUMS` covers every package file.
 
 `./setup.sh --gui-smoke` verifies the package hashes and extracts them to the
 ignored `.blender-gui-runtime/` directory with `dpkg-deb -x`; it does not run
-`dpkg -i`, write to `/usr`, require root, or contact APT. The Xvfb executable
-is copied and patched at runtime to use private, same-length `/tmp/xkb` and
-`/tmp/xkbfilesabcde` links for the bundled `xkbcomp` and XKB data. The setup
-checks ownership of the executable link directory; the package archives
-themselves remain unchanged.
+`dpkg -i`, write to `/usr`, require root, or contact APT. Debian's Xvfb hardcodes
+`/usr/bin/xkbcomp` and `/usr/share/X11/xkb`; simply unpacking the packages leaves
+a non-root machine unable to start Xvfb. Setup copies Xvfb and patches only those
+equal-length path strings in the generated copy, then points the copy at the
+bundled compiler/data through `/tmp/xkb` and `/tmp/xkbfilesabcde`. It refuses an
+unsafe non-directory at `/tmp/xkb`, locks that directory to the current user,
+and the original package archives remain unchanged.
 
 This is specifically a Debian 12 amd64 CPU/software-rendering test stack, not a
 replacement for a host's physical GPU driver, desktop session, or GPU-specific
