@@ -1,0 +1,27 @@
+# Debian/Ubuntu packages. These are installed only with ./setup.sh --install-apt.
+# Base X11 / OpenGL runtime (headless startup dependencies are also vendored).
+libx11-6
+libxext6
+libxrender1
+libxi6
+libxxf86vm1
+libxfixes3
+libsm6
+libice6
+libgl1
+libegl1
+libegl-mesa0
+libxkbcommon0
+libdbus-1-3
+libgomp1
+libxcb1
+# Optional GUI-under-Xvfb/software-GL test stack.
+xvfb
+xauth
+x11-xkb-utils
+xkb-data
+libgl1-mesa-dri
+libglx-mesa0
+libxrandr2
+libxinerama1
+libxcursor1

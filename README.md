@@ -1,53 +1,94 @@
-# blender的可执行文件
+# Blender Linux 二进制环境
 
-仓库以分片形式分发 388MB 的 Blender Linux 压缩包（受 GitHub 单文件限制，拆为 12 个分片，每个均小于 50MB，对方下载后合并还原即可使用）。
+仓库内包含 Blender **5.3.1 Release Candidate**（`v53.4b8eadc69428`，Linux x86_64）发行归档的 12 个分片，总计约 388 MB；另有 headless 运行库和可选的约 59 MB Debian 12 amd64 Xvfb/Mesa 图形测试包。默认一键流程不调用 APT，不需要 root、外网下载或 Conda，即可解压并启动 headless Blender。需要验证真实窗口和 EEVEE 软件渲染时，可额外运行 `./setup.sh --gui-smoke`，同样不需要 APT 或 root。
 
-## 分片说明
-- part00 ~ part10：各 33MB
-- part11：25MB
+> 这是 Linux x86_64 candidate 构建，不适用于 macOS、Windows 或 ARM。仍要求宿主机有兼容的 glibc。headless CPU 流程不需要显示服务；仓库提供的 Xvfb + Mesa llvmpipe GUI 验收不需要物理 GPU。日常桌面显示或硬件 GPU 渲染仍由宿主机的显示服务和驱动负责。
 
-## 获取分片
+## 快速开始
+
 ```bash
 git clone https://github.com/scifx/blender_bin.git
+cd blender_bin
+./setup.sh
 ```
-或直接下载仓库中的 part00~part11 文件。
 
-## 合并还原
+`setup.sh` 会：
+
+1. 校验 `part00`–`part11`，合并并校验 Blender 压缩包 SHA-256；
+2. 将 Blender 解压到忽略目录 `.blender/`；
+3. 检查 Blender 二进制的动态库；缺库时校验并解开仓库自带的 Debian 12 amd64 `.deb` 包到 `.blender-runtime/`（不写入 `/usr`）；
+4. 用实际 Blender 执行无界面 CPU Cycles PNG 和 FFmpeg/H.264 MP4 冒烟测试。
+
+看到 `BLENDER_SMOKE_OK 5.3.1 Release Candidate`、`BLENDER_CYCLES_RENDER_OK` 和 `BLENDER_FFMPEG_SMOKE_OK` 即表示 Blender 启动、`bpy` 导入、CPU Cycles 静帧渲染和小型 MP4 动画输出通过。对应脚本为 [`tests/headless_smoke.py`](tests/headless_smoke.py) 和 [`tests/video_smoke.py`](tests/video_smoke.py)。默认流程不调用 APT；只需 headless 时到此即可。
+
+### 验证图形界面和 EEVEE
+
+从仓库根目录运行：
+
 ```bash
-cat part00 part01 part02 part03 part04 part05 part06 part07 part08 part09 part10 part11 > blender-5.3.1-candidate+v53.4b8eadc69428-linux.x86_64-release.tar.xz
+./setup.sh --gui-smoke
 ```
-合并后即为完整的原压缩包，解压即可使用（`tar -xJf blender-...tar.xz`）。
 
-## 校验指纹（sha256sum）
-合并后的完整包指纹（用于校验合并结果）：
+此路径面向 Debian 12 amd64，要求宿主机已有 `dpkg-deb`、`python3` 和 `timeout` 命令。脚本会校验 `vendor/debian12-gui-amd64/` 的 SHA-256，将 73 个 Debian 12 amd64 Xvfb/Mesa 包解到忽略目录 `.blender-gui-runtime/`（约 230 MB 解压空间），不安装到 `/usr`，不需要 root、APT 或额外下载。随后它会：
 
+1. 若当前没有 `$DISPLAY`，用 Xvfb 创建 1600×1000×24 的虚拟显示；若已有 `$DISPLAY`，使用当前显示；
+2. 以非后台模式启动 Blender，运行事件循环 GUI 检查并自动退出；
+3. 设置 Mesa llvmpipe/EGL 软件渲染环境，以 EEVEE 渲染一张 64×64 PNG，并检查文件非空。
+
+成功标志分别是 `BLENDER_GUI_SMOKE_OK` 和 `BLENDER_EEVEE_SMOKE_OK`，且整体 `./setup.sh --gui-smoke` 退出码为 0。脚本为 [`tests/run-gui-smoke.sh`](tests/run-gui-smoke.sh)、[`tests/gui_smoke.py`](tests/gui_smoke.py) 和 [`tests/eevee_smoke.py`](tests/eevee_smoke.py)。Mesa/无 GPU 环境可能打印 `EGL_BAD_MATCH` 或 Vulkan 初始化警告；单看警告不能判定失败，须检查上述成功标志和退出码。这验证的是 Debian 12 下的软件图形路径，不代表物理 GPU、显卡驱动或生产性能测试。
+
+`--gui-smoke` 不会调用 APT。若管理员希望把 `requirements-apt.txt` 中的运行库装进系统，可另行运行 `./setup.sh --install-apt`；这需要可达的 Debian/Ubuntu APT 源和可用的非交互 sudo/root。`--install-apt` 不是运行仓库自带 Xvfb/Mesa 验收包的前置条件。`--skip-deps` 是默认不调用 APT 的同义选项。
+
+## 启动 Blender
+
+请通过 `run-blender.sh` 启动。包装器会把 vendored 共享库路径加入 `LD_LIBRARY_PATH`。
+
+在已经登录的 Linux 桌面终端启动交互式 Blender 窗口：
+
+```bash
+./run-blender.sh --factory-startup
 ```
+
+窗口关闭前进程会保持运行。没有桌面显示器、只想确认 GUI/Xvfb/EEVEE 路径时，使用上一节的 `./setup.sh --gui-smoke`；不要给交互式 GUI 命令加 `--background`。
+
+无显示器/CI 的 headless 模式：
+
+```bash
+./run-blender.sh --background --factory-startup \
+  --python-expr "import bpy; print(bpy.app.version_string)"
+```
+
+需要重新解压 Blender 时：
+
+```bash
+./setup.sh --force
+```
+
+`.blender/`、`.blender-runtime/` 和 `.blender-gui-runtime/` 都是安装时生成目录，已加入 `.gitignore`。headless 运行库 `.deb` 和校验清单保存在 [`vendor/debian12-amd64/`](vendor/debian12-amd64/)，总共约 520 KB；每个包的 SHA-256 都与 Debian Bookworm 对应包下载页面公布的指纹一致，见该目录的 README 和 `SHA256SUMS`。
+
+给后续 AI agent 的逐步操作、验收标志和修改依赖注意事项见 [`AGENTS.md`](AGENTS.md)。
+
+## 依赖和范围
+
+- APT 包名清单：[`requirements-apt.txt`](requirements-apt.txt) 包括桌面运行库及可选 Xvfb/Mesa 软件渲染栈。`./setup.sh --gui-smoke` 使用仓库内的图形包，不需要 APT；只有希望把依赖安装到系统时才用 `./setup.sh --install-apt`（需在线 Debian/Ubuntu 与 sudo/root）。
+- `vendor/debian12-amd64/` 的九个 Debian 12 amd64 `.deb` 覆盖 Blender 原生程序启动时缺失的 X11、XKB 和 OpenGL loader/GLVND 库；`vendor/debian12-gui-amd64/` 另含 73 个 Debian 12 软件图形运行包（约 59 MB 压缩），用于 Xvfb、Mesa EGL/llvmpipe 和 EEVEE GUI 验收。两组包都只解到仓库本地忽略目录，不会修改系统。
+- Debian 12 / glibc 2.36 上已验证 headless 启动、CPU Cycles 静帧和内置 FFmpeg MP4。可选的 GUI bundle 带完整 Mesa llvmpipe 栈；`./setup.sh --gui-smoke` 已验证非后台窗口和 EEVEE 软件渲染，不需要物理 GPU。日常交互式桌面仍需要宿主机的 X11/Wayland 显示服务；使用物理 GPU 渲染则需要对应的宿主机驱动。`libegl1` + `libegl-mesa0` 两个包单独不足以提供 llvmpipe 的完整依赖，不能单独当成 EEVEE 解决方案。
+- PyPI 的 `bpy` 是 Blender Python 模块，不是独立的 Blender 命令行程序，而且仍要求这些系统运行库；单独 `pip install bpy` 不能替代本仓库提供的运行库包。
+
+## 手动恢复
+
+通常直接运行 `./setup.sh` 即可。如果只需恢复 Blender 归档：
+
+```bash
+sha256sum --check checksums.sha256
+cat part{00..11} > /tmp/blender.tar.xz
+echo '7cca8092cb8beeabc8e02d185cadeaa3baefd20c4d0b1f697d174e958c9fb598  /tmp/blender.tar.xz' | sha256sum --check
+mkdir -p .blender
+tar -xJf /tmp/blender.tar.xz -C .blender
+```
+
+合并后的归档 SHA-256：
+
+```text
 7cca8092cb8beeabc8e02d185cadeaa3baefd20c4d0b1f697d174e958c9fb598
 ```
-
-分片指纹（可选逐段核对）：
-
-```
-part00  2a6b1e393eb45ac0aec0d7b113d813e48dfd0a9db00a19bdf01cf779dc42c191
-part01  e450425b2de130ce8486204e8cc85d13bcd20ae1d5934f2dfab826e2d6a9cf27
-part02  6ce717fff4bf8fc34371703fd300fd9452098ed12424a3faa2a388b397f4ea01
-part03  fc04e98c59fd80c52aab18e667ba7c5be1574ef8b3a22a602c3460da988ad046
-part04  30c0c00b9193dabc4a94838d9f09cfc622543c643c36c9a83f55982a71f5c90a
-part05  eaf03f769a846f38707bd6ad0bf25e78ba661f529e00d318b4493ab78fe0dd7f
-part06  4ac4b9479852ea5183c2a7685284bafc5daf77e6eed72e4a33ffb9ff01d175bd
-part07  bfb497d022dde3eb0dfabce8c32d616c68fe65901d84c96c3c04a25eac8da24d
-part08  760b505e93037cdf7e31c82f7cd32b05c7637f71937ae446436e82f443a8a874
-part09  f679d9fee4e8310bd7ef64a40fe4bf0eff526350c748d7123d8516a6e5c52f8b
-part10  7616541646c810e2c7294248648cc7016b9e7723d7a2eb9d9328499e35e0c33f
-part11  6a8f6ea24823ceef8ab87c11db084f8b3b39a3ec7d03dc9fccd011d34d62ad68
-```
-
-校验命令：
-```bash
-sha256sum blender-5.3.1-candidate+v53.4b8eadc69428-linux.x86_64-release.tar.xz
-```
-输出应恰好为：
-```
-7cca8092cb8beeabc8e02d185cadeaa3baefd20c4d0b1f697d174e958c9fb598  blender-5.3.1-candidate+v53.4b8eadc69428-linux.x86_64-release.tar.xz
-```
-与上述完整包指纹一致，即合并结果正确。
