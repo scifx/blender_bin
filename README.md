@@ -39,6 +39,26 @@ cd blender_bin
 
 `--gui-smoke` 不会调用 APT。若管理员希望把 `requirements-apt.txt` 中的运行库装进系统，可另行运行 `./setup.sh --install-apt`；这需要可达的 Debian/Ubuntu APT 源和可用的非交互 sudo/root。`--install-apt` 不是运行仓库自带 Xvfb/Mesa 验收包的前置条件。`--skip-deps` 是默认不调用 APT 的同义选项。
 
+### 可选：在浏览器里交互 Blender
+
+`--gui-smoke` 是脚本化本地验收，不提供远程桌面。若偶尔需要从浏览器点选/输入，可启用独立的可选 `webgui/`：它复用上面的 Xvfb/Mesa 运行时，另用仓库内校验过的 Debian 12 包和 noVNC 静态文件补齐 x11vnc、websockify 等依赖；无需 root、APT 或外网，也不改变默认安装流程。
+
+先按顺序准备本地 GUI 和浏览器 VNC 依赖（Debian 12 amd64；需要宿主机提供 `python3`、`dpkg-deb`、`sha256sum` 和 `tar`）：
+
+```bash
+./setup.sh --gui-smoke   # 准备 Xvfb/Mesa，并完成 GUI/EEVEE smoke
+./webgui/setup.sh        # 校验并解包可选 x11vnc/websockify/noVNC 依赖
+```
+
+启动方式二选一：
+
+- **Arena 预览：**运行 `./webgui/serve.sh`。它会保持前台运行；另开终端执行 `./webgui/verify.sh`。停止服务时在 Arena 停止该进程或按 Ctrl+C。
+- **普通终端：**运行 `./webgui/start.sh`，待服务就绪后执行 `./webgui/verify.sh`；完成后运行 `./webgui/stop.sh`。
+
+服务启动后只需打开 Arena 的 **TCP 6080 预览**。5900 是仅供本机 websockify 转发的 VNC 端口，绑定 localhost；Arena 若提示它不可预览属于预期，不要尝试打开 5900。noVNC 首页会自动连接 Blender；验证脚本的 `VNC_INPUT_OK` 表示 F3 按键已经经 WebSocket/RFB 送到 Blender。若系统没有 `ffmpeg`，只有可选 X11 截图大小检查会显示 WARN，不影响键盘链路验收。详细设置见 [`webgui/README.md`](webgui/README.md)。
+
+**安全：**VNC 端无密码且仅监听 loopback；6080 WebSocket 入口没有应用登录认证。只在私有、受认证的 Arena 预览中使用，切勿公开暴露 6080。
+
 ## 启动 Blender
 
 请通过 `run-blender.sh` 启动。包装器会把 vendored 共享库路径加入 `LD_LIBRARY_PATH`。

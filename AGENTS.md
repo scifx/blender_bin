@@ -41,13 +41,15 @@ The default setup intentionally does not access APT. For a real-window and softw
 
 This verifies and extracts the checksum-pinned Debian 12 amd64 Xvfb/Mesa closure from `vendor/debian12-gui-amd64/` to ignored `.blender-gui-runtime/`; no APT, root, or download is needed. The GUI test uses the bundled Xvfb when `$DISPLAY` is unset. Debian Xvfb hardcodes system paths for `xkbcomp` and XKB data; setup patches a private executable copy to use the vendored compiler and keymap instead of requiring `/usr` access. See `vendor/debian12-gui-amd64/README.md` for details. `./setup.sh --install-apt` requires a reachable APT source plus sudo/root. `./setup.sh --skip-deps` is an alias for the default headless no-APT path.
 
+Browser VNC is an **optional add-on**, not part of the default acceptance path. It reuses `.blender-gui-runtime/` and unpacks the checksum-pinned x11vnc/websockify/noVNC closure to `.blender-webgui-runtime/` without APT or root. Run `./webgui/setup.sh`, then `./webgui/serve.sh` for an Arena preview, and `./webgui/verify.sh`; the verifier's `VNC_INPUT_OK` proves F3 reaches Blender through WebSocket/RFB. VNC has no password and the web port has no authentication: only expose it through a private authenticated preview, never publicly. Stop with Ctrl+C on the supervisor or `./webgui/stop.sh`.
+
 ## Do not
 
 - Do not use `blender`'s raw executable path unless you have separately arranged its loader path; use `./run-blender.sh`.
 - Do not assume `pip install bpy` or a Conda package replaces the native runtime libraries. PyPI `bpy` is a Python module, not the standalone executable, and retains system-library requirements.
-- Do not commit `.blender/`, `.blender-runtime/`, `.blender-gui-runtime/`, temporary renders, or reconstructed tarballs. They are generated and ignored.
-- Do not silently replace the Debian `.deb` files. If changing them, update the corresponding `SHA256SUMS`, verify package provenance, and rerun a clean `./setup.sh` plus `./setup.sh --gui-smoke`.
+- Do not commit `.blender/`, `.blender-runtime/`, `.blender-gui-runtime/`, `.blender-webgui-runtime/`, temporary renders, or reconstructed tarballs. They are generated and ignored.
+- Do not silently replace the Debian `.deb` files. If changing them, update the corresponding `SHA256SUMS`, verify package provenance, and rerun a clean `./setup.sh` plus `./setup.sh --gui-smoke`; if touching `webgui/` or `vendor/debian12-webgui-amd64/`, also run `./webgui/setup.sh`, start the optional session, and require `./webgui/verify.sh` to report `VNC_INPUT_OK`.
 
 ## When updating Blender
 
-Update the pinned directory/version and archive hash in `setup.sh` and `run-blender.sh`, the split and archive checksums, the dependency bundle if the new binary changes its ELF requirements, and these instructions. Then remove only generated `.blender/`, `.blender-runtime/`, and `.blender-gui-runtime/` directories and validate with `./setup.sh` plus `./setup.sh --gui-smoke` on Debian 12 amd64.
+Update the pinned directory/version and archive hash in `setup.sh` and `run-blender.sh`, the split and archive checksums, the dependency bundle if the new binary changes its ELF requirements, and these instructions. Then remove only generated `.blender/`, `.blender-runtime/`, `.blender-gui-runtime/`, and `.blender-webgui-runtime/` directories and validate with `./setup.sh` plus `./setup.sh --gui-smoke` on Debian 12 amd64; if the browser add-on is affected, repeat its setup and VNC input test too.
