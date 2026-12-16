@@ -6,24 +6,29 @@ DIST_NAME='blender-5.3.1-candidate+v53.4b8eadc69428-linux.x86_64-release'
 BLENDER_DIR="${BLENDER_DIR:-$ROOT_DIR/.blender}"
 BLENDER_BIN="$BLENDER_DIR/$DIST_NAME/blender"
 RUNTIME_DIR="${BLENDER_RUNTIME_DIR:-$ROOT_DIR/.blender-runtime}"
+GUI_RUNTIME_DIR="${BLENDER_GUI_RUNTIME_DIR:-$ROOT_DIR/.blender-gui-runtime}"
 INSTALL_DEPS=0
+GUI_SMOKE=0
 FORCE=0
 
 usage() {
   cat <<'EOF'
-Usage: ./setup.sh [--install-apt] [--force]
+Usage: ./setup.sh [--install-apt] [--gui-smoke] [--force]
 
 Reconstructs the Blender archive, uses checksum-verified, vendored Debian 12
-x86_64 runtime packages when needed, and runs a background smoke test. No APT,
-root access, or additional download is needed for headless use.
+x86_64 runtime packages when needed, and runs background smoke tests. No APT,
+root access, or additional download is needed for headless use. --gui-smoke also
+extracts the bundled Xvfb/Mesa software-GL stack locally (no root/apt required).
 
 Options:
   --install-apt  Also install requirements-apt.txt on Debian/Ubuntu (GUI stack).
+  --gui-smoke    After setup, test a real GUI window under DISPLAY/Xvfb and EEVEE.
   --skip-deps    Alias for the default no-APT setup.
   --force        Re-extract Blender even when the existing executable is present.
   -h, --help     Show this help.
 
-Overrides: BLENDER_DIR=/some/path, BLENDER_RUNTIME_DIR=/some/path
+Overrides: BLENDER_DIR=/some/path, BLENDER_RUNTIME_DIR=/some/path,
+           BLENDER_GUI_RUNTIME_DIR=/some/path
 EOF
 }
 
@@ -31,6 +36,7 @@ while (($#)); do
   case "$1" in
     --skip-deps) INSTALL_DEPS=0 ;;
     --install-apt) INSTALL_DEPS=1 ;;
+    --gui-smoke) GUI_SMOKE=1 ;;
     --force) FORCE=1 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
@@ -96,7 +102,76 @@ install_system_deps() {
   fi
 }
 
+prepare_gui_runtime() {
+  (( GUI_SMOKE )) || return 0
+  if [[ "$(uname -m)" != x86_64 ]]; then
+    echo 'The bundled Xvfb/Mesa runtime targets Debian 12 amd64 only.' >&2
+    exit 1
+  fi
+  for tool in dpkg-deb python3; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+      echo "Missing required command for --gui-smoke: $tool" >&2
+      exit 1
+    fi
+  done
+
+  echo 'Verifying bundled Debian 12 Xvfb/Mesa software-rendering packages...'
+  (
+    cd "$ROOT_DIR/vendor/debian12-gui-amd64"
+    sha256sum --check SHA256SUMS
+  )
+  if [[ ! -x "$GUI_RUNTIME_DIR/usr/bin/xvfb-run" || ! -x "$GUI_RUNTIME_DIR/usr/bin/xkbcomp" ]]; then
+    echo "Extracting local GUI runtime into $GUI_RUNTIME_DIR (no APT/root required)..."
+    mkdir -p "$GUI_RUNTIME_DIR"
+    (
+      cd "$ROOT_DIR/vendor/debian12-gui-amd64"
+      for package in ./*.deb; do
+        dpkg-deb -x "$package" "$GUI_RUNTIME_DIR"
+      done
+    )
+  fi
+  if [[ ! -x "$GUI_RUNTIME_DIR/usr/bin/Xvfb" ]]; then
+    echo 'The extracted GUI bundle does not contain Xvfb.' >&2
+    exit 1
+  fi
+
+  # Debian's Xvfb hardcodes /usr/bin/xkbcomp and /usr/share/X11/xkb.
+  # Patch only those equal-length path strings in a private executable copy;
+  # stable /tmp symlinks let Xvfb also work when called from another project cwd.
+  mkdir -p "$GUI_RUNTIME_DIR/binxxx"
+  if [[ -e /tmp/xkb && ( ! -d /tmp/xkb || -L /tmp/xkb ) ]]; then
+    echo '/tmp/xkb exists but is not a private directory; refusing to use it.' >&2
+    exit 1
+  fi
+  mkdir -p /tmp/xkb
+  if [[ "$(stat -c '%u' /tmp/xkb)" != "$EUID" ]]; then
+    echo '/tmp/xkb is not owned by the current user; refusing to use it.' >&2
+    exit 1
+  fi
+  chmod 700 /tmp/xkb
+  python3 - "$GUI_RUNTIME_DIR/usr/bin/Xvfb" "$GUI_RUNTIME_DIR/binxxx/Xvfb" <<'PY'
+import pathlib
+import sys
+source, target = map(pathlib.Path, sys.argv[1:])
+data = source.read_bytes()
+for old, new in ((b"/usr/bin\0", b"/tmp/xkb\0"),
+                 (b"/usr/share/X11/xkb\0", b"/tmp/xkbfilesabcde\0")):
+    if len(old) != len(new) or data.count(old) != 1:
+        raise SystemExit(f"Unexpected Xvfb binary path layout for {old!r}; refusing to patch")
+    data = data.replace(old, new)
+target.write_bytes(data)
+target.chmod(0o755)
+PY
+  if [[ -e /tmp/xkbfilesabcde && ! -L /tmp/xkbfilesabcde ]]; then
+    echo '/tmp/xkbfilesabcde exists and is not a symlink; cannot configure private XKB files.' >&2
+    exit 1
+  fi
+  ln -sfn "$GUI_RUNTIME_DIR/usr/share/X11/xkb" /tmp/xkbfilesabcde
+  ln -sfn "$GUI_RUNTIME_DIR/usr/bin/xkbcomp" /tmp/xkb/xkbcomp
+}
+
 install_system_deps
+prepare_gui_runtime
 
 if [[ ! -x "$BLENDER_BIN" || $FORCE -eq 1 ]]; then
   archive="$(mktemp "${TMPDIR:-/tmp}/blender-archive.XXXXXX.tar.xz")"
@@ -161,4 +236,12 @@ echo 'Running Blender background + CPU Cycles smoke test...'
 BLENDER_BIN="$BLENDER_BIN" BLENDER_RUNTIME_DIR="$RUNTIME_DIR" \
   "$ROOT_DIR/run-blender.sh" --background --factory-startup \
   --python "$ROOT_DIR/tests/headless_smoke.py"
+BLENDER_BIN="$BLENDER_BIN" BLENDER_RUNTIME_DIR="$RUNTIME_DIR" \
+  "$ROOT_DIR/run-blender.sh" --background --factory-startup \
+  --python "$ROOT_DIR/tests/video_smoke.py"
+if (( GUI_SMOKE )); then
+  echo 'Running GUI window + Mesa llvmpipe EEVEE smoke tests...'
+  BLENDER_BIN="$BLENDER_BIN" BLENDER_RUNTIME_DIR="$RUNTIME_DIR" \
+    "$ROOT_DIR/tests/run-gui-smoke.sh"
+fi
 echo "Setup complete. Start Blender with: $ROOT_DIR/run-blender.sh"
